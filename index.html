@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>OptiCloud | Enterprise AI Cloud Cost Optimization</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/babel-standalone@6.26.0/babel.min.js"></script>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; }
+        .card { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card:active { transform: scale(0.98); }
+        @keyframes shimmer { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+        .shimmer { animation: shimmer 1.5s infinite; }
+    </style>
+</head>
+<body class="bg-[#f0f2f5]">
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+// ========== DATA ==========
+const DEFAULT_RESOURCES = [
+    { id: 1, name: 'ml-training-gpu', provider: 'GCP', cost: 6800, utilization: 65, action: 'Right-size' },
+    { id: 2, name: 'prod-web-cluster', provider: 'AWS', cost: 4200, utilization: 40, action: 'Reserved Instance' },
+    { id: 3, name: 'analytics-warehouse', provider: 'GCP', cost: 3200, utilization: 20, action: 'Reserved Instance' },
+    { id: 4, name: 'inference-endpoint', provider: 'AWS', cost: 2900, utilization: 55, action: 'Reserved Instance' },
+    { id: 5, name: 'legacy-db-cluster', provider: 'AWS', cost: 1850, utilization: 10, action: 'Terminate' }
+];
+
+const formatNumber = (num) => new Intl.NumberFormat('en-US').format(num);
+
+// ========== ADMIN PANEL ==========
+const AdminPanel = ({ onClose, resources, setResources, totalCost }) => {
+    const [users, setUsers] = useState(() => {
+        const saved = localStorage.getItem('opticloud_users');
+        return saved ? JSON.parse(saved) : [{ email: 'admin@opticloud.com', password: 'Admin123!', role: 'superadmin' }];
+    });
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [currentUser, setCurrentUser] = useState(null);
+    const [loginEmail, setLoginEmail] = useState('');
+    const [loginPassword, setLoginPassword] = useState('');
+    const [showRegister, setShowRegister] = useState(false);
+    const [registerEmail, setRegisterEmail] = useState('');
+    const [registerPassword, setRegisterPassword] = useState('');
+    const [forgot, setForgot] = useState(false);
+    const [resetEmail, setResetEmail] = useState('');
+    const [form, setForm] = useState({ name: '', provider: 'AWS', cost: 0, action: 'Right-size' });
+
+    const saveUsers = (newUsers) => { localStorage.setItem('opticloud_users', JSON.stringify(newUsers)); setUsers(newUsers); };
+    const handleLogin = () => {
+        const user = users.find(u => u.email === loginEmail && u.password === loginPassword);
+        if (user) { setIsLoggedIn(true); setCurrentUser(user); setLoginEmail(''); setLoginPassword(''); }
+        else alert('Invalid credentials');
+    };
+    const handleRegister = () => {
+        if (!registerEmail || !registerPassword) return alert('Fill all fields');
+        if (users.find(u => u.email === registerEmail)) return alert('Email already exists');
+        saveUsers([...users, { email: registerEmail, password: registerPassword, role: 'admin' }]);
+        setShowRegister(false); setRegisterEmail(''); setRegisterPassword('');
+        alert('Registration successful! Please login.');
+    };
+    const handleForgot = () => {
+        if (!resetEmail) return alert('Enter your email');
+        const idx = users.findIndex(u => u.email === resetEmail);
+        if (idx !== -1) {
+            const newUsers = [...users];
+            newUsers[idx].password = 'Reset123!';
+            saveUsers(newUsers);
+            alert(`Password reset to: Reset123!`);
+        } else alert('Email not found');
+        setForgot(false); setResetEmail('');
+    };
+    const addResource = () => {
+        if (!form.name || form.cost <= 0) return alert('Fill name and cost');
+        const newResources = [...resources, { id: Date.now(), name: form.name, provider: form.provider, cost: Number(form.cost), utilization: 50, action: form.action }];
+        setResources(newResources);
+        localStorage.setItem('opticloud_resources', JSON.stringify(newResources));
+        setForm({ name: '', provider: 'AWS', cost: 0, action: 'Right-size' });
+        alert('Resource added!');
+    };
+    const deleteResource = (id) => {
+        if (confirm('Delete this resource?')) {
+            const newResources = resources.filter(r => r.id !== id);
+            setResources(newResources);
+            localStorage.setItem('opticloud_resources', JSON.stringify(newResources));
+        }
+    };
+
+    if (!isLoggedIn) {
+        return (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl">
+                    <div className="flex justify-between items-center mb-5"><h2 className="text-xl font-semibold">Admin Access</h2><button onClick={onClose} className="text-2xl text-gray-400">&times;</button></div>
+                    {!showRegister && !forgot ? (
+                        <>
+                            <input type="email" placeholder="Email" className="w-full border rounded-lg p-3 mb-3 text-base" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} />
+                            <input type="password" placeholder="Password" className="w-full border rounded-lg p-3 mb-4 text-base" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} />
+                            <button onClick={handleLogin} className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium mb-3">Login</button>
+                            <p className="text-center text-sm">No account? <button onClick={() => setShowRegister(true)} className="text-blue-600">Register</button></p>
+                            <p className="text-center text-sm mt-2"><button onClick={() => setForgot(true)} className="text-gray-500">Forgot password?</button></p>
+                            <p className="text-xs text-gray-400 text-center mt-4">Demo: admin@opticloud.com / Admin123!</p>
+                        </>
+                    ) : !forgot ? (
+                        <>
+                            <input type="email" placeholder="Email" className="w-full border rounded-lg p-3 mb-3 text-base" value={registerEmail} onChange={e => setRegisterEmail(e.target.value)} />
+                            <input type="password" placeholder="Password (min 6 chars)" className="w-full border rounded-lg p-3 mb-4 text-base" value={registerPassword} onChange={e => setRegisterPassword(e.target.value)} />
+                            <button onClick={handleRegister} className="w-full bg-green-600 text-white py-3 rounded-lg font-medium mb-3">Register</button>
+                            <p className="text-center"><button onClick={() => setShowRegister(false)} className="text-blue-600">Back to Login</button></p>
+                        </>
+                    ) : (
+                        <>
+                            <input type="email" placeholder="Email" className="w-full border rounded-lg p-3 mb-4 text-base" value={resetEmail} onChange={e => setResetEmail(e.target.value)} />
+                            <button onClick={handleForgot} className="w-full bg-yellow-600 text-white py-3 rounded-lg font-medium mb-3">Reset Password</button>
+                            <p className="text-center"><button onClick={() => setForgot(false)} className="text-blue-600">Back to Login</button></p>
+                        </>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto p-6">
+                <div className="flex justify-between items-center mb-5">
+                    <div><h2 className="text-xl font-semibold">Administration</h2><p className="text-sm text-gray-500">{currentUser?.email} • {currentUser?.role}</p></div>
+                    <button onClick={() => { onClose(); setIsLoggedIn(false); setCurrentUser(null); }} className="text-gray-500">Close</button>
+                </div>
+                <div className="bg-green-50 p-4 rounded-xl mb-5 text-green-700">💰 Total: ${formatNumber(totalCost)} / month</div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+                    <input type="text" placeholder="Resource name" className="border rounded-lg p-3" value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
+                    <select className="border rounded-lg p-3" value={form.provider} onChange={e => setForm({...form, provider: e.target.value})}><option>AWS</option><option>GCP</option><option>Azure</option></select>
+                    <input type="number" placeholder="Monthly cost (USD)" className="border rounded-lg p-3" value={form.cost || ''} onChange={e => setForm({...form, cost: Number(e.target.value)})} />
+                    <select className="border rounded-lg p-3" value={form.action} onChange={e => setForm({...form, action: e.target.value})}><option>Right-size</option><option>Reserved Instance</option><option>Terminate</option></select>
+                    <button onClick={addResource} className="md:col-span-2 bg-blue-600 text-white py-3 rounded-lg font-medium">+ Add Resource</button>
+                </div>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm border rounded-xl overflow-hidden">
+                        <thead className="bg-gray-50"><tr><th className="p-3 text-left">Name</th><th>Provider</th><th>Cost</th><th>Action</th><th></th></tr></thead>
+                        <tbody>
+                            {resources.map(r => <tr key={r.id} className="border-t"><td className="p-3">{r.name}</td><td>{r.provider}</td><td>${formatNumber(r.cost)}</td><td>{r.action}</td><td><button onClick={() => deleteResource(r.id)} className="text-red-500">Delete</button></td></tr>)}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ========== MAIN DASHBOARD ==========
+const Dashboard = () => {
+    const [resources, setResources] = useState(() => {
+        const saved = localStorage.getItem('opticloud_resources');
+        return saved ? JSON.parse(saved) : DEFAULT_RESOURCES;
+    });
+    const [showAdmin, setShowAdmin] = useState(false);
+    const [analyzing, setAnalyzing] = useState(false);
+    const [recommendations, setRecommendations] = useState(null);
+    const [providerFilter, setProviderFilter] = useState('all');
+
+    useEffect(() => {
+        const saved = localStorage.getItem('opticloud_resources');
+        if (saved) setResources(JSON.parse(saved));
+    }, []);
+
+    const filtered = providerFilter === 'all' ? resources : resources.filter(r => r.provider === providerFilter);
+    const totalCost = filtered.reduce((s, r) => s + r.cost, 0);
+    const savings = Math.round(totalCost * 0.355);
+    const wasted = filtered.filter(r => r.utilization < 30).length;
+    const optimized = filtered.filter(r => r.utilization > 70).length;
+    const score = filtered.length ? Math.round((optimized / filtered.length) * 100) : 0;
+
+    const runAnalysis = () => {
+        setAnalyzing(true);
+        setTimeout(() => {
+            const recs = filtered.filter(r => r.utilization < 50).slice(0, 4).map(r => ({
+                resource: r.name, action: r.action, savings: Math.round(r.cost * 0.35)
+            }));
+            setRecommendations(recs);
+            setAnalyzing(false);
+        }, 1800);
+    };
+
+    const exportCSV = () => {
+        const headers = ['Name,Provider,Cost,Utilization,Action'];
+        const rows = resources.map(r => `${r.name},${r.provider},${r.cost},${r.utilization}%,${r.action}`);
+        const blob = new Blob([[...headers, ...rows].join('\n')], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `opticloud-${new Date().toISOString().slice(0,10)}.csv`;
+        a.click(); URL.revokeObjectURL(url);
+    };
+
+    return (
+        <div className="min-h-screen bg-[#f0f2f5] p-4 pb-20">
+            {showAdmin && <AdminPanel onClose={() => setShowAdmin(false)} resources={resources} setResources={setResources} totalCost={totalCost} />}
+            <div className="max-w-7xl mx-auto">
+                {/* Header */}
+                <div className="flex flex-wrap justify-between items-center mb-6 gap-3">
+                    <div><h1 className="text-3xl font-bold text-gray-800">OptiCloud</h1><p className="text-gray-500 text-sm">Enterprise AI Cost Optimization</p></div>
+                    <div className="flex gap-2 flex-wrap">
+                        <button onClick={() => setShowAdmin(true)} className="px-4 py-2 bg-gray-800 text-white rounded-xl text-sm font-medium">Admin Panel</button>
+                        <button onClick={exportCSV} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-medium">Export CSV</button>
+                        <select className="px-4 py-2 bg-white border rounded-xl text-sm" value={providerFilter} onChange={e => setProviderFilter(e.target.value)}>
+                            <option value="all">All Providers</option><option value="AWS">AWS</option><option value="GCP">GCP</option><option value="Azure">Azure</option>
+                        </select>
+                    </div>
+                </div>
+
+                {/* KPI Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div className="bg-white rounded-xl p-5 shadow-sm card"><p className="text-gray-500 text-sm">Total Cost</p><p className="text-2xl font-bold">${formatNumber(totalCost)}</p></div>
+                    <div className="bg-white rounded-xl p-5 shadow-sm card"><p className="text-gray-500 text-sm">Potential Savings</p><p className="text-2xl font-bold text-green-600">${formatNumber(savings)}</p><p className="text-xs text-green-500">{Math.round((savings/totalCost)*100)}%</p></div>
+                    <div className="bg-white rounded-xl p-5 shadow-sm card"><p className="text-gray-500 text-sm">Wasted Resources</p><p className="text-2xl font-bold text-orange-500">{wasted}</p></div>
+                    <div className="bg-white rounded-xl p-5 shadow-sm card"><p className="text-gray-500 text-sm">Optimization Score</p><p className="text-2xl font-bold text-blue-600">{score}/100</p></div>
+                </div>
+
+                {/* Resources Table */}
+                <div className="bg-white rounded-xl p-5 shadow-sm mb-6">
+                    <h2 className="text-lg font-semibold mb-4">Top 5 Resources</h2>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead className="border-b"><tr><th className="text-left py-3">Resource</th><th>Provider</th><th>Cost</th><th>Action</th></tr></thead>
+                            <tbody>
+                                {filtered.slice(0,5).map(r => <tr key={r.id} className="border-b"><td className="py-3">{r.name}</td><td>{r.provider}</td><td>${formatNumber(r.cost)}</td><td><span className="px-2 py-1 bg-amber-100 text-amber-700 rounded-full text-xs">{r.action}</span></td></tr>)}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {/* AI Scan */}
+                <div className="bg-white rounded-xl p-5 shadow-sm">
+                    <div className="flex flex-wrap justify-between items-center mb-4 gap-3">
+                        <h2 className="text-lg font-semibold">AI Cost Optimization Scan</h2>
+                        <button onClick={runAnalysis} disabled={analyzing} className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium disabled:opacity-60"> {analyzing ? 'Scanning...' : 'Run Analysis'}</button>
+                    </div>
+                    {analyzing && <div className="shimmer bg-gray-100 h-24 rounded-xl"></div>}
+                    {recommendations && !analyzing && (
+                        <div className="space-y-2">
+                            {recommendations.map((r,i) => <div key={i} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg"><span><strong>{r.action}</strong> — {r.resource}</span><span className="text-green-600 font-medium">Save ~${formatNumber(r.savings)}/mo</span></div>)}
+                            <p className="text-xs text-gray-400 text-center mt-3">Powered by AI | Demo mode — ready for Gemini API integration</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<Dashboard />);
+</script>
+</body>
+</html>
